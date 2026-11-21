@@ -52,6 +52,7 @@ async function login(req, res) {
 }
 
 async function getMe(req, res) {
+  await req.user.populate('wishlist');
   return res.json({ user: req.user });
 }
 

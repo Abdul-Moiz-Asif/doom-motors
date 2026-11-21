@@ -1,0 +1,15 @@
+export const CATEGORIES = [
+  'SALE 🔥',
+  'LED & Lighting',
+  'EXTERIOR',
+  'INTERIOR',
+  'CAR CARE',
+  'MODIFICATIONS',
+  'GADGETS',
+  'PAINT PROTECTION FILMS',
+  'PERFORMANCE',
+  'UTILITIES',
+  'WHEEL',
+  'PERFUME & FRAGRANCES',
+  'KEYCHAINS & POUCH',
+]

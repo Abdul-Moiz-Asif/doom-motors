@@ -1,9 +1,33 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  background-color: #ffffff;
-  color: #111111;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+:root {
+  font-family: 'DM Sans', Arial, sans-serif;
+  color: #141414;
+  background: #fff;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  font-smooth: always;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  --yellow: #ffb800;
+  --black: #111;
+  --muted: #747474;
+  --line: #e8e8e4;
+  --cream: #f6f4ec;
+  --green: #2b792e;
+  --blue: #176bc3;
 }
+
+* { box-sizing: border-box; }
+html { min-width: 320px; scroll-behavior: smooth; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: #fff; }
+button, input, select, textarea { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+::selection { color: #111; background: #ffcf52; }
