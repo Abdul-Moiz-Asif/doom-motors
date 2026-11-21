@@ -1,6 +1,48 @@
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const { cloudinary, uploadBufferToCloudinary } = require('../config/cloudinary');
+const generateInvoicePdf = require('../utils/generateInvoicePdf');
+const { buildOrderInvoiceHtml, sendBrevoEmail } = require('../utils/sendEmail');
+
+async function sendOrderInvoiceEmail(order, pdfBuffer) {
+  return sendBrevoEmail({
+    toEmail: order.customer.email,
+    toName: order.customer.name,
+    subject: `Your Doom Motors invoice — ${order.orderNumber}`,
+    htmlContent: buildOrderInvoiceHtml(order),
+    attachment: {
+      name: `Invoice-${order.orderNumber}.pdf`,
+      contentBase64: pdfBuffer.toString('base64'),
+    },
+  });
+}
+
+function dispatchOrderWebhook(order) {
+  const webhookUrl = process.env.N8N_ORDER_WEBHOOK_URL;
+  if (!webhookUrl) return;
+
+  Promise.resolve()
+    .then(() => fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        orderNumber: order.orderNumber,
+        customer: order.customer,
+        items: order.items,
+        totalAmount: order.totalAmount,
+        invoiceUrl: order.invoiceUrl,
+        status: order.status,
+      }),
+    }))
+    .then(async (response) => {
+      if (!response.ok) {
+        const responseBody = await response.text();
+        throw new Error(`n8n webhook failed (${response.status}): ${responseBody}`);
+      }
+    })
+    .catch((error) => console.error('Order webhook dispatch failed:', error));
+}
 
 function clientError(message, statusCode = 400) {
   const error = new Error(message);
@@ -63,6 +105,8 @@ async function createOrder(req, res) {
   }
 
   const decremented = [];
+  let order;
+  let invoice;
   try {
     for (const [productId, quantity] of quantities) {
       const result = await Product.updateOne(
@@ -77,7 +121,7 @@ async function createOrder(req, res) {
     }
 
     const shippingFee = subtotal >= 5000 ? 0 : 250;
-    const order = await Order.create({
+    order = await Order.create({
       ...(req.user ? { user: req.user._id } : {}),
       customer: {
         name: customer.name.trim(),
@@ -93,16 +137,47 @@ async function createOrder(req, res) {
       paymentMethod,
     });
 
-    // HOOK_PDF_CLOUDINARY
-    // HOOK_BREVO_EMAIL
+    const pdfBuffer = await generateInvoicePdf(order);
+    invoice = await uploadBufferToCloudinary(pdfBuffer, 'doom-motors/invoices', {
+      resource_type: 'raw',
+      public_id: `invoice-${order.orderNumber}.pdf`,
+      overwrite: true,
+    });
+    order.invoiceUrl = invoice.secure_url;
+    order.invoicePublicId = invoice.public_id;
+    await order.save();
+
+    try {
+      await sendOrderInvoiceEmail(order, pdfBuffer);
+      order.emailSent = true;
+      await order.save();
+    } catch (emailError) {
+      order.emailSent = false;
+      console.error(`Invoice email failed for ${order.orderNumber}:`, emailError);
+    }
+
+    dispatchOrderWebhook(order);
 
     return res.status(201).json({ order });
   } catch (error) {
-    await Promise.all(
-      decremented.map(([productId, quantity]) =>
+    const compensations = [
+      ...decremented.map(([productId, quantity]) =>
         Product.updateOne({ _id: productId }, { $inc: { stock: quantity } })
-      )
-    );
+      ),
+    ];
+    if (order) compensations.push(Order.deleteOne({ _id: order._id }));
+    if (invoice?.public_id) {
+      compensations.push(
+        cloudinary.uploader.destroy(invoice.public_id, { resource_type: 'raw' })
+      );
+    }
+
+    const compensationResults = await Promise.allSettled(compensations);
+    for (const result of compensationResults) {
+      if (result.status === 'rejected') {
+        console.error('Order creation compensation failed:', result.reason);
+      }
+    }
     throw error;
   }
 }
@@ -154,53 +229,46 @@ async function resendInvoice(req, res) {
   }
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ message: 'Order not found' });
-  if (!order.invoiceUrl) {
-    return res.status(409).json({ message: 'This order does not have an invoice yet' });
-  }
-
-  const apiKey = process.env.BREVO_API_KEY;
-  const senderEmail = process.env.BREVO_SENDER_EMAIL;
-  if (!apiKey || !senderEmail) {
-    return res.status(503).json({ message: 'Invoice email service is not configured' });
-  }
-
-  const emailResponse = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: {
-      accept: 'application/json',
-      'api-key': apiKey,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      sender: {
-        email: senderEmail,
-        name: process.env.BREVO_SENDER_NAME || 'Doom Motors',
-      },
-      to: [{ email: order.customer.email, name: order.customer.name }],
-      subject: `Your Doom Motors invoice — ${order.orderNumber}`,
-      htmlContent: `<p>Hi ${escapeHtml(order.customer.name)},</p><p>Your invoice for order <strong>${escapeHtml(order.orderNumber)}</strong> is ready.</p><p><a href="${escapeHtml(order.invoiceUrl)}">Download your invoice</a></p><p>Thank you for choosing Doom Motors.</p>`,
-    }),
+  const pdfBuffer = await generateInvoicePdf(order);
+  const invoice = await uploadBufferToCloudinary(pdfBuffer, 'doom-motors/invoices', {
+    resource_type: 'raw',
+    public_id: `invoice-${order.orderNumber}.pdf`,
+    overwrite: true,
   });
+  order.invoiceUrl = invoice.secure_url;
+  order.invoicePublicId = invoice.public_id;
+  order.emailSent = false;
+  await order.save();
 
-  if (!emailResponse.ok) {
-    const responseBody = await emailResponse.text();
-    console.error(`Brevo invoice resend failed (${emailResponse.status}): ${responseBody}`);
-    return res.status(502).json({ message: 'Invoice email could not be sent' });
+  let emailResult;
+  try {
+    emailResult = await sendOrderInvoiceEmail(order, pdfBuffer);
+  } catch (error) {
+    console.error(`Brevo invoice resend failed for ${order.orderNumber}:`, error);
+    return res.status(error.statusCode || 502).json({ message: 'Invoice email could not be sent' });
   }
 
   order.emailSent = true;
   await order.save();
-  return res.json({ message: `Invoice email sent to ${order.customer.email}` });
+  return res.json({
+    message: `Invoice email sent to ${order.customer.email}`,
+    messageId: emailResult.messageId,
+    order,
+  });
 }
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[character]);
+async function testEmail(req, res) {
+  const toEmail = req.body?.toEmail;
+  if (typeof toEmail !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+    return res.status(400).json({ message: 'A valid toEmail address is required' });
+  }
+
+  const result = await sendBrevoEmail({
+    toEmail,
+    subject: 'Doom Motors Brevo Test',
+    htmlContent: `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f4f4;font-family:Arial,sans-serif;"><div style="max-width:560px;margin:auto;background:#fff;"><header style="padding:24px;background:#111;color:#ffb800;font-size:22px;font-weight:bold;border-bottom:5px solid #ffb800;">DOOMMOTORS.PK</header><main style="padding:24px;color:#222;"><h1 style="font-size:20px;">Doom Motors Brevo Test</h1><p>Your Brevo transactional email integration is working.</p><p style="color:#666;">Sales@doommotors.pk &nbsp;|&nbsp; 03111-222357</p></main></div></body></html>`,
+  });
+  return res.json({ message: 'Test email sent', messageId: result.messageId });
 }
 
 module.exports = {
@@ -210,4 +278,5 @@ module.exports = {
   getOrders,
   updateOrderStatus,
   resendInvoice,
+  testEmail,
 };

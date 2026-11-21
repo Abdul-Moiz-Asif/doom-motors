@@ -1,6 +1,42 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
-const { deleteProductImages, uploadProductImages } = require('../config/cloudinary');
+const {
+  cloudinary,
+  uploadBufferToCloudinary,
+  assertCloudinaryConfig,
+} = require('../config/cloudinary');
+
+async function uploadProductImages(files) {
+  const uploaded = [];
+  try {
+    for (const file of files) {
+      const result = await uploadBufferToCloudinary(file.buffer, 'doom-motors/products', {
+        resource_type: 'image',
+      });
+      uploaded.push({ url: result.secure_url, publicId: result.public_id });
+    }
+    return uploaded;
+  } catch (error) {
+    await deleteProductImages(uploaded);
+    throw error;
+  }
+}
+
+async function deleteProductImages(images = []) {
+  const publicIds = images.map((image) => image.publicId).filter(Boolean);
+  if (!publicIds.length) return;
+  assertCloudinaryConfig();
+  const results = await Promise.allSettled(
+    publicIds.map((publicId) => cloudinary.uploader.destroy(publicId, { resource_type: 'image' }))
+  );
+  const failures = results.filter((result) => result.status === 'rejected');
+  if (failures.length) {
+    throw new AggregateError(
+      failures.map((result) => result.reason),
+      `Could not delete ${failures.length} product image(s) from Cloudinary`
+    );
+  }
+}
 
 const categoryFields = [
   'title',

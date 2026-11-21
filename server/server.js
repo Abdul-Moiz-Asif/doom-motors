@@ -9,6 +9,8 @@ const orderRoutes = require('./routes/orderRoutes');
 const { branchRoutes, ppfRoutes } = require('./routes/branchRoutes');
 const demandRoutes = require('./routes/demandRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const { testEmail } = require('./controllers/orderController');
+const { adminOnly, protect } = require('./middleware/authMiddleware');
 
 const app = express();
 
@@ -26,6 +28,7 @@ app.use('/api/branches', branchRoutes);
 app.use('/api/ppf', ppfRoutes);
 app.use('/api/demand', demandRoutes);
 app.use('/api/admin', adminRoutes);
+app.post('/api/test/email', protect, adminOnly, testEmail);
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'Doom Motors API' });
 });
