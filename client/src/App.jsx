@@ -20,6 +20,7 @@ import AdminPage from './pages/AdminPage'
 import AccountPage from './pages/AccountPage'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
+import ChatwootWidget from './components/ChatwootWidget'
 import './App.css'
 
 function AppLayout() {
@@ -62,6 +63,7 @@ export default function App() {
       <AuthProvider>
         <CartProvider>
           <Toaster position="top-right" toastOptions={{ duration: 3500, style: { fontSize: '13px' } }} />
+          <ChatwootWidget />
           <AppLayout />
         </CartProvider>
       </AuthProvider>

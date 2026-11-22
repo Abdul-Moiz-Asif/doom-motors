@@ -16,7 +16,17 @@ const app = express();
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+
+      const allowedOrigins = [
+        'http://localhost:5173',
+        ...(process.env.CLIENT_URL
+          ? process.env.CLIENT_URL.split(',').map((value) => value.trim().replace(/\/+$/, '')).filter(Boolean)
+          : []),
+      ];
+      callback(null, allowedOrigins.includes(origin.replace(/\/+$/, '')));
+    },
     credentials: true,
   })
 );
@@ -58,9 +68,9 @@ app.use((error, req, res, next) => {
 
 async function startServer() {
   await connectDB();
-  const port = process.env.PORT || 5000;
-  return app.listen(port, () => {
-    console.info(`Doom Motors API listening on port ${port}`);
+  const PORT = process.env.PORT || 5000;
+  return app.listen(PORT, '0.0.0.0', () => {
+    console.info(`Doom Motors API listening on port ${PORT}`);
   });
 }
 
