@@ -19,7 +19,7 @@ export default function Header({ onMenu }) {
 
   return (
     <>
-      <div className="help-bar"><span>Need Help? Call <a href="tel:03111222357">03111-222357</a></span><span className="help-hours">Sales & support · 10am–9pm</span></div>
+      <div className="help-bar"><span>Need Help? Call <a href="tel:03392142111">0339-2142111</a></span><span className="help-hours">Sales & support · 10am–9pm</span></div>
       <header className="site-header">
         <div className="header-inner">
           <button className="icon-button menu-button" onClick={onMenu} aria-label="Open categories"><Icon name="menu" /></button>

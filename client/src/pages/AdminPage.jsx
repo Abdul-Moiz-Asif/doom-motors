@@ -144,9 +144,41 @@ function EmptyTable({ children, columns = 1 }) {
   return <tr><td colSpan={columns} className="admin-empty-row">{children}</td></tr>
 }
 
+function getAnalysisItems(items) {
+  if (Array.isArray(items)) return items
+  if (items == null || items === '') return []
+  return [items]
+}
+
+function formatAnalysisItem(item) {
+  if (typeof item === 'string' || typeof item === 'number') return String(item)
+  if (!item || typeof item !== 'object') return String(item)
+  if (item.title || item.name || item.message) {
+    return [item.title || item.name || item.message, item.description].filter(Boolean).join(' — ')
+  }
+  return Object.entries(item)
+    .map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
+    .join(' · ')
+}
+
+function AnalysisListCard({ title, items }) {
+  const entries = getAnalysisItems(items)
+  return (
+    <section className="admin-analysis-card">
+      <h3>{title}</h3>
+      {entries.length ? (
+        <ul>{entries.map((item, index) => <li key={`${title}-${index}`}>{formatAnalysisItem(item)}</li>)}</ul>
+      ) : <p className="admin-analysis-empty">No items returned.</p>}
+    </section>
+  )
+}
+
 function OverviewPanel({ onShowOrders }) {
   const [stats, setStats] = useState(null)
   const [error, setError] = useState('')
+  const [analysis, setAnalysis] = useState(null)
+  const [analysisLoading, setAnalysisLoading] = useState(false)
+  const [analysisError, setAnalysisError] = useState('')
 
   const loadStats = useCallback(async () => {
     try {
@@ -160,8 +192,22 @@ function OverviewPanel({ onShowOrders }) {
 
   useEffect(() => { loadStats() }, [loadStats])
 
+  const runAnalysis = async () => {
+    setAnalysisLoading(true)
+    setAnalysisError('')
+    try {
+      const { data } = await api.post('/admin/ai-analysis')
+      setAnalysis(data?.analysis || data)
+    } catch (requestError) {
+      setAnalysisError(getErrorMessage(requestError, 'Could not run AI analysis.'))
+    } finally {
+      setAnalysisLoading(false)
+    }
+  }
+
   const statuses = stats?.ordersByStatus || {}
   const orderCount = Object.values(statuses).reduce((sum, value) => sum + value, 0)
+  const generatedAt = analysis?.generatedAt ? new Date(analysis.generatedAt) : null
   const statusColors = {
     Pending: '#f1b925',
     Confirmed: '#38a879',
@@ -199,12 +245,28 @@ function OverviewPanel({ onShowOrders }) {
             <div className="status-legend">{ORDER_STATUSES.map((status) => <div key={status}><span style={{ background: statusColors[status] }} /><span>{status}</span><b>{statuses[status] || 0}</b></div>)}</div>
           </section>
           <section className="admin-card admin-ai-card">
-            <div className="admin-ai-icon">✳</div><span className="admin-eyebrow">AUTOMATION / PHASE 2</span><h2>AI Order Analysis <span>(n8n)</span></h2>
+            <div className="admin-ai-icon">✳</div><span className="admin-eyebrow">AUTOMATION / N8N</span><h2>AI Order Analysis <span>(n8n)</span></h2>
             <p>Get a clear read on sales trends, fulfilment patterns and what customers are asking for.</p>
-            <button className="admin-ai-button" onClick={() => toast('AI analysis will connect to your n8n workflow in Phase 2.')}>✦ &nbsp; Run AI Analysis <span>→</span></button>
-            <small>n8n workflow integration ready to wire</small>
+            <button className="admin-ai-button" onClick={runAnalysis} disabled={analysisLoading} aria-busy={analysisLoading}>
+              {analysisLoading ? <><span className="admin-spinner" /> Running analysis…</> : <>✦ &nbsp; Run AI Analysis <span>→</span></>}
+            </button>
           </section>
         </div>
+
+        {analysisError && <div className="admin-inline-error" role="alert">{analysisError}</div>}
+        {analysis && <section className="admin-analysis-results" aria-live="polite">
+          <div className="admin-analysis-heading">
+            <div><span className="admin-eyebrow">N8N WORKFLOW RESULTS</span><h2>AI analysis</h2></div>
+            {generatedAt && !Number.isNaN(generatedAt.getTime()) && <time dateTime={generatedAt.toISOString()}>{generatedAt.toLocaleString()}</time>}
+          </div>
+          <article className="admin-analysis-summary"><span>SUMMARY</span><p>{analysis.summary || 'No summary was provided.'}</p></article>
+          <div className="admin-analysis-grid">
+            <AnalysisListCard title="Top insights" items={analysis.topInsights} />
+            <AnalysisListCard title="Low-stock alerts" items={analysis.lowStockAlerts} />
+            <AnalysisListCard title="Risk flags" items={analysis.riskFlags} />
+            <AnalysisListCard title="Recommended actions" items={analysis.recommendedActions} />
+          </div>
+        </section>}
 
         <section className="admin-card admin-table-card">
           <div className="admin-card-heading"><div><span className="admin-eyebrow">LATEST ACTIVITY</span><h2>Recent Orders</h2></div><button className="admin-text-action" onClick={onShowOrders}>View all orders →</button></div>

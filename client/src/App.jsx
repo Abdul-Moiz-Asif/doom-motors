@@ -7,7 +7,6 @@ import Header from './components/Header'
 import CategoryDrawer from './components/CategoryDrawer'
 import MobileBottomNav from './components/MobileBottomNav'
 import Footer from './components/Footer'
-import Icon from './components/Icons'
 import HomePage from './pages/HomePage'
 import ProductsPage from './pages/ProductsPage'
 import ProductDetailPage from './pages/ProductDetailPage'
@@ -25,7 +24,6 @@ import './App.css'
 
 function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [supportOpen, setSupportOpen] = useState(false)
   const isAdminRoute = useLocation().pathname.startsWith('/admin')
 
   return (
@@ -53,8 +51,6 @@ function AppLayout() {
         <Route path="*" element={<main className="page-container empty-state not-found"><span className="eyebrow">404 / WRONG TURN</span><h1>This road ends here.</h1><p>The page you’re looking for has moved or doesn’t exist.</p><Link className="button button-dark" to="/">Back to home</Link></main>} />
       </Routes>
       {!isAdminRoute && <Footer />}
-      {!isAdminRoute && <button className={`support-launcher ${supportOpen ? 'support-active' : ''}`} onClick={() => setSupportOpen((value) => !value)} aria-label="Open customer support"><Icon name={supportOpen ? 'close' : 'chat'} size={23} /></button>}
-      {!isAdminRoute && supportOpen && <div className="support-card"><span className="eyebrow">DOOM MOTORS SUPPORT</span><h3>How can we help?</h3><p>Our team is here daily, 10am–9pm.</p><a href="https://wa.me/923111222357" target="_blank" rel="noreferrer" className="button button-whatsapp">Chat on WhatsApp</a><a href="tel:03111222357" className="text-link">Call 03111-222357</a></div>}
       {!isAdminRoute && <MobileBottomNav onMenu={() => setDrawerOpen(true)} />}
     </div>
   )

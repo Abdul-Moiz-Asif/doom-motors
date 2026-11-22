@@ -24,9 +24,9 @@ export default function Footer() {
           <div className="footer-contact">
             <Link className="footer-brand" to="/">DOOMMOTORS<span>.PK</span></Link>
             <p>Drive better. Upgrade every journey.</p>
-            <a href="mailto:Sales@doommotors.pk">Sales@doommotors.pk</a>
-            <a href="tel:03111222357">03111-222357</a>
-            <div className="social-links"><a href="https://instagram.com" aria-label="Instagram">ig</a><a href="https://facebook.com" aria-label="Facebook">f</a><a href="https://wa.me/923111222357" aria-label="WhatsApp">wa</a></div>
+            <a href="mailto:malikmuizz@gmail.com">malikmuizz@gmail.com</a>
+            <a href="tel:03392142111">0339-2142111</a>
+            <div className="social-links"><a href="https://instagram.com" aria-label="Instagram">ig</a><a href="https://facebook.com" aria-label="Facebook">f</a><a href="https://wa.me/923392142111" aria-label="WhatsApp">wa</a></div>
             <button className="button button-blue demand-cta" onClick={() => setDemandOpen(true)}>Products on Demand <span>→</span></button>
           </div>
           <div className="footer-link-area">
