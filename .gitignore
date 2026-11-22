@@ -22,3 +22,5 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 docker/.env
+
+cloudflared.exe
