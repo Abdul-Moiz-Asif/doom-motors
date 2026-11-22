@@ -35,3 +35,12 @@ img { display: block; max-width: 100%; }
 /* Keep Chatwoot widget cleanly above Netlify free-tier badge */
 .woot-widget-bubble { bottom: 64px !important; }
 .woot-widget-holder { bottom: 136px !important; max-height: calc(100vh - 210px) !important; }
+
+html body .woot--bubble-holder,
+html body .woot-widget-bubble {
+  bottom: 72px !important;
+}
+html body .woot-widget-holder {
+  bottom: 148px !important;
+  max-height: calc(100vh - 170px) !important;
+}
